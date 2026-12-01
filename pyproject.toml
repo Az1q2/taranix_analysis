@@ -1,0 +1,9 @@
+[project]
+name = "taranix-climate-analysis"
+version = "0.1.0"
+description = "Анализ температурных аномалий и влияния океана по помесячным данным метеостанций Taranix"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=2.2",
+]
