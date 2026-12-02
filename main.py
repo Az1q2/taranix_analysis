@@ -139,3 +139,31 @@ def report_seasons_and_water(pivot: pd.DataFrame, anom: pd.DataFrame) -> None:
     # замерзает ли вода у берега зимой
     print(f"Зимний разброс сильнее летнего в: {spread_ratio:.2f} раза")
 
+
+
+def main() -> None:
+    files = sorted(DATA_DIR.glob("*.json"))
+    if not files:
+        print(f"В папке {DATA_DIR} нет JSON-файлов.")
+        return
+
+    for file_path in files:
+        try:
+            df = load_monthly_json(file_path)
+            pivot, skipped, anom = prepare_anomalies(df)
+            print(
+                f"Станция: {file_path.stem} | Полных лет (по 12 мес.): "
+                f"{len(pivot)} ({pivot.index.min()}–{pivot.index.max()})"
+            )
+            # показываем какие месяцы отбрасываем
+            if not skipped.empty:
+                skipped_str = ", ".join(f"{yr} ({int(r['nunique'])} мес.)" for yr, r in skipped.iterrows())
+                print(f"Отброшены неполные годы: {skipped_str}")
+            report_extremes(pivot, anom)
+            report_seasons_and_water(pivot, anom)
+        except ValueError as exc:
+            print(f"[ПРОПУЩЕНО] {file_path.name}: {exc}")
+
+
+if __name__ == "__main__":
+    main()
