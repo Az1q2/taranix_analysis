@@ -41,3 +41,29 @@ def load_monthly_json(path: Path) -> pd.DataFrame:
     df["year"] = df["year"].astype(int)
     df["monthNumber"] = df["monthNumber"].astype(int)
     return df
+
+
+def prepare_anomalies(
+    df: pd.DataFrame, epoch_years: int = 21
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Отбирает полные 12-месячные годы, строит матрицу год×месяц и считает отклонения от эпохи."""
+    counts = df.groupby("year")["monthNumber"].agg(["count", "nunique"]).sort_index()
+    valid_mask = (counts["count"] == 12) & (counts["nunique"] == 12)
+    # Проверка условия на левой шапке после груп бая
+    valid_years = counts.index[valid_mask]
+    if len(valid_years) < 2:
+        raise ValueError(f"найдено только {len(valid_years)} полных лет, нужно минимум 2")
+
+    # Фиксируем через инверсию, что отбросили в итоге
+    skipped = counts[~valid_mask]
+    pivot = (
+        df[df["year"].isin(valid_years)]
+        .pivot(index="year", columns="monthNumber", values="temperature")
+        .sort_index()
+    )
+
+    # Локальная норма эпохи за ~20 соседних лет (без самого текущего года)
+    win = pivot.rolling(epoch_years, center=True, min_periods=2)
+    baseline = (win.sum() - pivot) / (win.count() - 1)
+    anom = pivot - baseline
+    return pivot, skipped, anom
