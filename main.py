@@ -92,3 +92,50 @@ def report_extremes(pivot: pd.DataFrame, anom: pd.DataFrame, top_n: int = 4) -> 
                 f" | вклад в год: {delta[m] / 12:+.2f} °C"
                 f" | редкость: {rarity_label}"
             )
+
+
+def report_seasons_and_water(pivot: pd.DataFrame, anom: pd.DataFrame) -> None:
+    """Выводит связь месяцев/сезонов с годом и признаки влияния воды."""
+    # Горизонтально простыми словами
+    annual = pivot.mean(axis=1)
+    annual_anom = anom.mean(axis=1)
+    std_m = anom.std()
+
+    # Корреляция Пирсона для месяца
+    m_corr = ", ".join(
+        f"{MONTHS[m]} ({r:+.2f})"
+        for m, r in anom.corrwith(annual_anom).sort_values(ascending=False).head(4).items()
+    )
+    # Корреляция Пирсона для сезона и сортировка через лямбду функцию с обработкой обычного питон словаря
+    s_corr = ", ".join(
+        f"{name} ({r:+.2f})"
+        for name, r in sorted(
+            {n: anom[c].mean(axis=1).corr(annual_anom) for n, c in SEASONS.items()}.items(),
+            key=lambda x: -x[1],
+        )
+    )
+    print("\nСвязь с температурой всего года (от -1 до +1):")
+    print(f"Топ месяцев: {m_corr}")
+    print(f"По сезонам:  {s_corr}")
+
+    # вертикально
+    m_mean = pivot.mean()
+    full_span = range(int(pivot.index.min()), int(pivot.index.max()) + 1)
+    lag1 = anom.reindex(full_span).stack(future_stack=True).autocorr(lag=1)
+    summer_std = std_m[[6, 7, 8]].mean()
+    spread_ratio = std_m[[12, 1, 2]].mean() / summer_std if summer_std > 0 else 0.0
+
+    print("\nПризнаки близости воды (океанического влияния):")
+    print(f"Средняя температура за период:{annual.mean():+.2f} °C")
+    # смягчает ли океан зиму
+    print(
+        f"Годовой размах (тепло - холод):{m_mean.max() - m_mean.min():.1f} °C"
+        f"(от {MONTHS[int(m_mean.idxmin())]} {m_mean.min():+.1f} °C до {MONTHS[int(m_mean.idxmax())]} {m_mean.max():+.1f} °C)"
+    )
+    # греет ли вода осенью
+    print(f"Инерция осени (Октябрь - Апрель): {m_mean[10] - m_mean[4]:+.1f} °C")
+    # есть ли тепловая память
+    print(f"Перенос аномалии на след. месяц: {lag1:+.2f}")
+    # замерзает ли вода у берега зимой
+    print(f"Зимний разброс сильнее летнего в: {spread_ratio:.2f} раза")
+
