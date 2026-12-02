@@ -67,3 +67,28 @@ def prepare_anomalies(
     baseline = (win.sum() - pivot) / (win.count() - 1)
     anom = pivot - baseline
     return pivot, skipped, anom
+
+
+def report_extremes(pivot: pd.DataFrame, anom: pd.DataFrame, top_n: int = 4) -> None:
+    """Находит 2 самых холодных и 2 самых тёплых года и выводит вклад главных месяцев."""
+    # Среднее для каждого года
+    annual = pivot.mean(axis=1)
+    # Среднеквадратичное отклонение для 12 месяцев
+    std_m = anom.std()
+    extremes = [("холодный", y) for y in annual.nsmallest(2).index] + [("тёплый", y) for y in annual.nlargest(2).index]
+    print("\nГлавные экстремальные годы и месяцы, которые их сформировали:")
+    for kind, year in extremes:
+        delta = anom.loc[year]
+        # Ничего не хардкодится, возрастание для теплых и холодных определяется true или false проверкой на то, что месяц холодный
+        order = delta.sort_values(ascending=(kind == "холодный")).index[:top_n]
+        print(f"\n{year} ({kind}, средняя {annual[year]:+.2f} °C):")
+        for m in order:
+            # делим отклонение конкретного месяца конкретного года по окну на отклонение месяца за всё время
+            rarity = abs(delta[m]) / std_m[m] if std_m[m] > 0 else 0.0
+            # чтобы не было проблем с нелогичными в 0.4 раза выше и тд
+            rarity_label = (f"в пределах обычного ({rarity:.2f}x)" if rarity < 1.0 else f"в {rarity:.2f}x выше обычного")
+            print(
+                f"-{MONTHS[m]:9s} от нормы тех лет: {delta[m]:+6.2f} °C"
+                f" | вклад в год: {delta[m] / 12:+.2f} °C"
+                f" | редкость: {rarity_label}"
+            )
